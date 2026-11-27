@@ -18,7 +18,7 @@ const points = crimes
   .filter(d => d.LATITUDE && d.LONGITUDE)
   .map(d => {
     const [x, y] = projection([+d.LONGITUDE, +d.LATITUDE]);
-    return { x, y, date: new Date(d["DATE OF OCCURENCE"]) };
+    return { x, y, date: new Date(d["DATE  OF OCCURRENCE"]) };
   })
 .filter(d => !isNaN(d.date) && !isNaN(d.x));
 
