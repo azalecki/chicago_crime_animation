@@ -22,19 +22,27 @@ const points = crimes
   })
 .filter(d => !isNaN(d.date) && !isNaN(d.x));
 
+  // Sort chronologically
+  points.sort((a, b) => a.date - b.date);
 
-  // Group by month
-  const byMonth = d3.group(points, d => +d3.timeMonth(d.date));
-  const months = Array.from(byMonth.keys()).sort(d3.ascending);
+  const start = +points[0].date;
+  const end = +points[points.length - 1].date;
+  const bisect = d3.bisector(d => +d.date).right;
+
+  const dayMs = 24 * 60 * 60 * 1000;
+  const daysPerSecond = 30;   // animation speed: days of data per real second
+  const fadeDays = 30;        // how long a dot stays visible (use Infinity to keep all dots)
 
   const slider = document.getElementById("slider");
   const label = document.getElementById("label");
   const playButton = document.getElementById("play");
-  slider.max = months.length - 1;
+  slider.min = start;
+  slider.max = end;
+  slider.step = dayMs;
 
-  const format = d3.timeFormat("%B %Y");
+  const format = d3.timeFormat("%b %d, %Y");
 
-  function draw(i) {
+  function draw(t) {
     context.clearRect(0, 0, width, height);
 
     // Base map
@@ -45,51 +53,50 @@ const points = crimes
     context.strokeStyle = "#999";
     context.stroke();
 
-    // Current month at full strength, previous two months fading out
-    for (let k = 2; k >= 0; k--) {
-      const idx = i - k;
-      if (idx < 0) continue;
-      const alpha = 0.5 * (1 - k / 3);
-      context.fillStyle = `rgba(200, 30, 30, ${alpha})`;
-      for (const d of byMonth.get(months[idx])) {
-        context.beginPath();
-        context.arc(d.x, d.y, 1.5, 0, 2 * Math.PI);
-        context.fill();
-      }
-    }
+    // Find the points that have happened but haven't faded yet
+    const hi = bisect(points, t);
+    const lo = bisect(points, t - fadeDays * dayMs);
 
-    slider.value = i;
-    label.textContent = format(new Date(months[i]));
+    context.fillStyle = "rgb(200, 30, 30)";
+    for (let j = lo; j < hi; j++) {
+      const d = points[j];
+      const age = (t - d.date) / (fadeDays * dayMs); // 0 = brand new, 1 = about to vanish
+      context.globalAlpha = 0.7 * (1 - age);
+      context.beginPath();
+      context.arc(d.x, d.y, 1.5, 0, 2 * Math.PI);
+      context.fill();
+    }
+    context.globalAlpha = 1;
+
+    slider.value = t;
+    label.textContent = format(new Date(t));
   }
 
-  // Animation
-  let i = 0;
-  let timer = d3.interval(() => {
-    i = (i + 1) % months.length;
-    draw(i);
-  }, 200); // milliseconds per month
+  // Animation clock
+  let current = start;
+  let last = performance.now();
+  let playing = true;
+
+  d3.timer(() => {
+    const now = performance.now();
+    if (playing) {
+      current += ((now - last) / 1000) * daysPerSecond * dayMs;
+      if (current > end) current = start; // loop
+      draw(current);
+    }
+    last = now;
+  });
 
   playButton.addEventListener("click", () => {
-    if (timer) {
-      timer.stop();
-      timer = null;
-      playButton.textContent = "Play";
-    } else {
-      timer = d3.interval(() => {
-        i = (i + 1) % months.length;
-        draw(i);
-      }, 200);
-      playButton.textContent = "Pause";
-    }
+    playing = !playing;
+    playButton.textContent = playing ? "Pause" : "Play";
   });
 
   // Manual scrubbing
   slider.addEventListener("input", () => {
-    i = +slider.value;
-    draw(i);
+    current = +slider.value;
+    draw(current);
   });
-
-  draw(0);
 }
 
 init();
