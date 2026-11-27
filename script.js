@@ -9,6 +9,8 @@ async function init() {
     d3.csv("chi_crime_narc.csv") // change to your crimes file path
   ]);
 
+  console.log(chicago.features[0].properties);
+  
   const projection = d3.geoMercator().fitSize([width, height], chicago);
   const path = d3.geoPath(projection, context);
 
